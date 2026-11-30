@@ -1,0 +1,38 @@
+// DOM/interaction test; does not claim rendered browser/layout validation.
+const {JSDOM} = require(process.env.JSDOM_MODULE || 'jsdom');
+const fs=require('fs'),path=require('path'),assert=require('node:assert/strict');
+(async()=>{
+ const dom=new JSDOM('<!doctype html><body></body>',{runScripts:'outside-only',url:'https://example.test'});
+ const w=dom.window;
+ w.eval(fs.readFileSync(path.join(__dirname,'../www/solax-grid-charge-card-v1.js'),'utf8'));
+ const card=w.document.createElement('solax-grid-charge-card');card.setConfig({});w.document.body.append(card);
+ const s={};
+ const put=(id,state)=>s[id]={state:String(state)};
+ for(const [key,state] of Object.entries({freigabe:'off',aktiv:'off',fehler:'off',eingerichtet:'on'}))put('input_boolean.solax_netzladung_'+key,state);
+ for(const [key,state] of Object.entries({start_soc:8,ziel_soc:10,leistung:3000,netzlimit:5000}))put('input_number.solax_netzladung_'+key,state);
+ put('input_datetime.solax_netzladung_beginn','05:00:00');put('input_datetime.solax_netzladung_ende','07:00:00');
+ put('input_text.solax_netzladung_status','Deaktiviert');put('sensor.solax_m_battery_capacity_2','7.5');put('sensor.solax_m_measured_power','-1000');
+ const calls=[];
+ const hass={states:s,callService:async(domain,action,data)=>{calls.push({domain,action,data});if(domain==='input_number')put(data.entity_id,data.value);if(domain==='input_datetime')put(data.entity_id,data.time);if(domain==='input_boolean')put(data.entity_id,action==='turn_on'?'on':'off');card.hass=hass;}};
+ card.hass=hass;
+ const q=id=>card.shadowRoot.querySelector(id);
+ const change=async(id,value)=>{const e=q(id);e.value=value;e.dispatchEvent(new w.Event('input'));e.dispatchEvent(new w.Event('change'));await Promise.resolve();};
+ assert.equal(q('#start_soc').value,'8');assert.equal(q('#ziel_soc').value,'10');assert.equal(q('#leistung').value,'3000');
+ assert.equal(q('#beginn').value,'05:00');assert.equal(q('#ende').value,'07:00');assert.match(q('#battery').textContent,/10%/);
+ q('#release').click();await Promise.resolve();assert.equal(calls.at(-1).action,'turn_on');
+ await change('#start_soc','7');assert.equal(calls.at(-1).data.value,7);
+ await change('#ziel_soc','12');assert.equal(calls.at(-1).data.value,12);assert.match(q('#battery').textContent,/12%/);
+ await change('#leistung','1500');assert.equal(calls.at(-1).data.value,1500);
+ await change('#beginn','23:00');assert.equal(calls.at(-1).data.time,'23:00:00');
+ await change('#ende','02:00');assert.equal(calls.at(-1).data.time,'02:00:00');
+ q('details').open=true;card.hass=hass;assert(q('details').open);
+ await change('#netzlimit','4500');assert.equal(calls.at(-1).data.value,4500);
+ put('input_boolean.solax_netzladung_eingerichtet','off');card.hass=hass;assert(q('#release').disabled);
+ put('input_number.solax_netzladung_ziel_soc','unavailable');card.hass=hass;assert(q('#ziel_soc').disabled);assert(!card.shadowRoot.innerHTML.includes('NaN'));
+ put('input_boolean.solax_netzladung_eingerichtet','on');put('input_boolean.solax_netzladung_freigabe','off');
+ hass.callService=async()=>{throw Error('Simulierter Servicefehler')};card.hass=hass;q('#release').click();await new Promise(r=>setImmediate(r));
+ assert.match(q('.error').textContent,/Simulierter Servicefehler/);
+ assert(calls.every(c=>['input_boolean','input_number','input_datetime'].includes(c.domain)));
+ console.log('DOM-Prüfung bestanden: Standardwerte, Freigabe, alle Slider, beide Uhrzeiten, Batteriewert, Detailszustand, fehlende Helper, Servicefehler; nur Helper-Schreibaktionen.');
+ dom.window.close();
+})().catch(e=>{console.error(e);process.exit(1)});

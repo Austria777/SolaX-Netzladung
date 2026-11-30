@@ -1,0 +1,32 @@
+alias: SolaX Enabled No Discharge
+description: Von Marstek aufgerufen. Während reservierter SolaX-Netzladung gesperrt; vor jedem Schreibbefehl erneut geprüft.
+triggers: []
+conditions:
+- condition: state
+  entity_id: input_boolean.solax_netzladung_aktiv
+  state: 'off'
+actions:
+- if:
+  - condition: not
+    conditions:
+    - condition: state
+      entity_id: select.solax_m_remotecontrol_power_control
+      state: Enabled No Discharge
+  then:
+  - delay:
+      seconds: 1
+  - condition: template
+    value_template: '{{ is_state(''input_boolean.solax_netzladung_aktiv'',''off'') }}'
+  - action: select.select_option
+    target:
+      entity_id: select.solax_m_remotecontrol_power_control
+    data:
+      option: Enabled No Discharge
+  - delay:
+      seconds: 2
+  - condition: template
+    value_template: '{{ is_state(''input_boolean.solax_netzladung_aktiv'',''off'') }}'
+  - action: button.press
+    target:
+      entity_id: button.solax_m_remotecontrol_trigger
+mode: restart

@@ -1,0 +1,12 @@
+{
+  "name": "solax-netzladung-blue-glass",
+  "version": "1.0.1",
+  "private": true,
+  "description": "Home Assistant SolaX grid charging package and Blue Glass Lovelace card",
+  "scripts": {
+    "test": "node --check www/solax-grid-charge-card-v1.js && node tests/test_card_dom.cjs"
+  },
+  "devDependencies": {
+    "jsdom": "31.0.1"
+  }
+}

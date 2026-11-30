@@ -1,0 +1,502 @@
+# Version 1.0.1: Ladung mit 15 s rollendem Autorepeat statt 0 s.
+# HA-Package. Nur remotecontrol_* wird am SolaX geschrieben.
+# Nicht in den YAML-Editor einer einzelnen Automation kopieren.
+input_boolean:
+  solax_netzladung_freigabe:
+    name: Netzladung freigeben
+    icon: mdi:transmission-tower-import
+    initial: false
+  solax_netzladung_aktiv:
+    name: SolaX Netzladung – Steuerung reserviert
+    icon: mdi:lock
+  solax_netzladung_fehler:
+    name: SolaX Netzladung – Störung
+    icon: mdi:alert-circle
+  solax_netzladung_eingerichtet:
+    name: SolaX Netzladung – Standardwerte gesetzt
+input_number:
+  solax_netzladung_start_soc:
+    name: Ladestart unter SoC
+    min: 1
+    max: 99
+    step: 1
+    unit_of_measurement: '%'
+    mode: slider
+  solax_netzladung_ziel_soc:
+    name: Ziel-SoC
+    min: 2
+    max: 100
+    step: 1
+    unit_of_measurement: '%'
+    mode: slider
+  solax_netzladung_leistung:
+    name: Maximale Ladeleistung
+    min: 0
+    max: 3000
+    step: 100
+    unit_of_measurement: W
+    mode: slider
+  solax_netzladung_netzlimit:
+    name: Netzbezugsgrenze (Regelziel)
+    min: 1000
+    max: 15000
+    step: 100
+    unit_of_measurement: W
+    mode: slider
+input_datetime:
+  solax_netzladung_beginn:
+    name: Ladebeginn
+    has_date: false
+    has_time: true
+  solax_netzladung_ende:
+    name: Ladeende
+    has_date: false
+    has_time: true
+input_text:
+  solax_netzladung_sicherung:
+    name: SolaX Netzladung – Wiederherstellung
+    max: 255
+  solax_netzladung_status:
+    name: SolaX Netzladung – Status
+    max: 255
+script:
+  solax_netzladung_marstek_pause:
+    alias: SolaX Netzladung – Marstek kontrolliert pausieren
+    mode: single
+    max_exceeded: silent
+    sequence:
+    - choose:
+      - conditions:
+        - condition: template
+          value_template: '{{ is_state(''switch.marstek_pv_manager_mindest_soc_nachtladung'', ''on'') }}'
+        sequence:
+        - action: switch.turn_off
+          target:
+            entity_id: switch.marstek_pv_manager_mindest_soc_nachtladung
+    - choose:
+      - conditions:
+        - condition: template
+          value_template: '{{ is_state(''switch.marstek_pv_manager_notfall_netzladung'', ''on'') }}'
+        sequence:
+        - action: switch.turn_off
+          target:
+            entity_id: switch.marstek_pv_manager_notfall_netzladung
+    - choose:
+      - conditions:
+        - condition: template
+          value_template: '{{ is_state(''switch.marstek_pv_manager_regelung_aktiv'', ''on'') }}'
+        sequence:
+        - action: switch.turn_off
+          target:
+            entity_id: switch.marstek_pv_manager_regelung_aktiv
+    - wait_template: '{{ is_state(''switch.marstek_pv_manager_regelung_aktiv'',''off'') and is_state(''switch.marstek_pv_manager_mindest_soc_nachtladung'',''off'') and is_state(''switch.marstek_pv_manager_notfall_netzladung'',''off'') and is_state(''input_boolean.marstek_10_soc_nachtladung'',''off'') }}'
+      timeout: 00:00:15
+      continue_on_timeout: false
+    - action: number.set_value
+      target:
+        entity_id: number.marstek_venus_modbus_ladeleistung_einstellen
+      data:
+        value: 0
+    - action: number.set_value
+      target:
+        entity_id: number.marstek_venus_modbus_entladeleistung_einstellen
+      data:
+        value: 0
+    - wait_template: '{{ states(''number.marstek_venus_modbus_ladeleistung_einstellen'')|float(-1) == 0 and states(''number.marstek_venus_modbus_entladeleistung_einstellen'')|float(-1) == 0 and is_number(states(''sensor.marstek_venus_modbus_ac_leistung'')) and states(''sensor.marstek_venus_modbus_ac_leistung'')|float|abs <= 50 }}'
+      timeout: 00:00:20
+      continue_on_timeout: false
+  solax_netzladung_beenden:
+    alias: SolaX Netzladung – beenden und wiederherstellen
+    mode: single
+    max_exceeded: silent
+    sequence:
+    - variables:
+        saved: '{{ states(''input_text.solax_netzladung_sicherung'') | from_json({}) }}'
+    - condition: template
+      value_template: '{{ saved.get(''v'') == 1 }}'
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.solax_netzladung_status
+      data:
+        value: Beenden – SolaX freigeben
+    - action: number.set_value
+      target:
+        entity_id: number.solax_m_remotecontrol_autorepeat_duration
+      data:
+        value: 0
+    - action: select.select_option
+      target:
+        entity_id: select.solax_m_remotecontrol_power_control
+      data:
+        option: Disabled
+    - action: button.press
+      target:
+        entity_id: button.solax_m_remotecontrol_trigger
+    - delay:
+        seconds: 22
+    - action: number.set_value
+      target:
+        entity_id: number.solax_m_remotecontrol_active_power
+      data:
+        value: '{{ saved.a }}'
+    - action: number.set_value
+      target:
+        entity_id: number.solax_m_remotecontrol_duration
+      data:
+        value: '{{ saved.d }}'
+    - action: number.set_value
+      target:
+        entity_id: number.solax_m_remotecontrol_import_limit
+      data:
+        value: '{{ saved.i }}'
+    - action: select.select_option
+      target:
+        entity_id: select.solax_m_remotecontrol_set_type
+      data:
+        option: '{{ saved.t }}'
+    - action: number.set_value
+      target:
+        entity_id: number.solax_m_remotecontrol_autorepeat_duration
+      data:
+        value: '{{ saved.r }}'
+    - action: select.select_option
+      target:
+        entity_id: select.solax_m_remotecontrol_power_control
+      data:
+        option: '{{ saved.c }}'
+    - choose:
+      - conditions:
+        - condition: template
+          value_template: '{{ saved.c == ''Enabled No Discharge'' }}'
+        sequence:
+        - action: button.press
+          target:
+            entity_id: button.solax_m_remotecontrol_trigger
+    - choose:
+      - conditions:
+        - condition: template
+          value_template: '{{ saved.p }}'
+        sequence:
+        - action: switch.turn_on
+          target:
+            entity_id: switch.marstek_pv_manager_regelung_aktiv
+    - choose:
+      - conditions:
+        - condition: template
+          value_template: '{{ saved.n }}'
+        sequence:
+        - action: switch.turn_on
+          target:
+            entity_id: switch.marstek_pv_manager_mindest_soc_nachtladung
+    - choose:
+      - conditions:
+        - condition: template
+          value_template: '{{ saved.e and saved.p }}'
+        sequence:
+        - action: switch.turn_on
+          target:
+            entity_id: switch.marstek_pv_manager_notfall_netzladung
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.solax_netzladung_sicherung
+      data:
+        value: '{}'
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.solax_netzladung_aktiv
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.solax_netzladung_status
+      data:
+        value: Beendet – vorherige Steuerung wiederhergestellt
+  solax_netzladung_regelzyklus:
+    alias: SolaX Netzladung – Regelzyklus
+    mode: single
+    max_exceeded: silent
+    sequence:
+    - variables:
+        soc: '{{ states(''sensor.solax_m_battery_capacity_2'')|float(-1) }}'
+        start_soc: '{{ states(''input_number.solax_netzladung_start_soc'')|float(8) }}'
+        target_soc: '{{ states(''input_number.solax_netzladung_ziel_soc'')|float(10) }}'
+        window: '{% set a = states(''input_datetime.solax_netzladung_beginn'') %}{% set b = states(''input_datetime.solax_netzladung_ende'') %}{% set t = now().strftime(''%H:%M:%S'') %}{{ a not in [''unknown'',''unavailable''] and b not in [''unknown'',''unavailable''] and a != b and ((a <= t < b) if a < b else (t >= a or t < b)) }}'
+        journal: '{{ states(''input_text.solax_netzladung_sicherung'')|from_json({}) }}'
+        lease_owned: '{{ is_state(''input_boolean.solax_netzladung_aktiv'',''on'') }}'
+        input_valid: '{{ is_number(states(''sensor.solax_m_battery_capacity_2'')) and is_number(states(''sensor.solax_m_measured_power'')) and is_number(states(''number.solax_m_remotecontrol_active_power'')) and is_number(states(''number.solax_m_remotecontrol_duration'')) and is_number(states(''number.solax_m_remotecontrol_autorepeat_duration'')) and is_number(states(''number.solax_m_remotecontrol_import_limit'')) and is_number(states(''number.marstek_venus_modbus_ladeleistung_einstellen'')) and is_number(states(''number.marstek_venus_modbus_entladeleistung_einstellen'')) and is_number(states(''sensor.marstek_venus_modbus_ac_leistung'')) and 0 <= states(''sensor.solax_m_battery_capacity_2'')|float <= 100 }}'
+        fresh: '{{ states.sensor.solax_m_measured_power is defined and states.sensor.solax_m_battery_capacity_2 is defined and (as_timestamp(now()) - as_timestamp(states.sensor.solax_m_measured_power.last_reported,0)) < 90 and (as_timestamp(now()) - as_timestamp(states.sensor.solax_m_battery_capacity_2.last_reported,0)) < 600 }}'
+    - choose:
+      - conditions:
+        - condition: template
+          value_template: '{{ lease_owned and journal.get(''v'') != 1 }}'
+        sequence:
+        - action: input_boolean.turn_on
+          target:
+            entity_id: input_boolean.solax_netzladung_fehler
+        - action: input_boolean.turn_off
+          target:
+            entity_id: input_boolean.solax_netzladung_freigabe
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.solax_netzladung_status
+          data:
+            value: Störung – Wiederherstellungsdaten fehlen; manuell prüfen
+        - stop: Wiederherstellungsdaten fehlen
+          error: true
+    - choose:
+      - conditions:
+        - condition: template
+          value_template: '{{ journal.get(''v'') == 1 and (not lease_owned or not is_state(''input_boolean.solax_netzladung_freigabe'',''on'') or not window or soc >= target_soc) }}'
+        sequence:
+        - action: script.solax_netzladung_beenden
+      - conditions:
+        - condition: template
+          value_template: '{{ lease_owned and (not input_valid or not fresh or target_soc <= start_soc) }}'
+        sequence:
+        - &id001
+          action: input_boolean.turn_on
+          target:
+            entity_id: input_boolean.solax_netzladung_fehler
+        - &id002
+          action: persistent_notification.create
+          data:
+            title: SolaX Netzladung
+            message: 'Netzladung gestoppt: Messwerte, Konfiguration oder Steuermodus prüfen. Freigabe AUS/EIN setzt die Störung zurück.'
+            notification_id: solax_netzladung_stoerung
+        - &id003
+          action: script.solax_netzladung_beenden
+      - conditions:
+        - condition: template
+          value_template: '{{ lease_owned }}'
+        sequence:
+        - choose:
+          - conditions:
+            - condition: template
+              value_template: '{{ not (is_state(''switch.marstek_pv_manager_regelung_aktiv'',''off'') and is_state(''switch.marstek_pv_manager_mindest_soc_nachtladung'',''off'') and is_state(''switch.marstek_pv_manager_notfall_netzladung'',''off'') and is_state(''input_boolean.marstek_10_soc_nachtladung'',''off'') and states(''number.marstek_venus_modbus_ladeleistung_einstellen'')|float(-1) == 0 and states(''number.marstek_venus_modbus_entladeleistung_einstellen'')|float(-1) == 0 and is_number(states(''sensor.marstek_venus_modbus_ac_leistung'')) and states(''sensor.marstek_venus_modbus_ac_leistung'')|float|abs <= 50) or not is_state(''select.solax_m_remotecontrol_power_control'',''Enabled Battery Control'') or not is_state(''select.solax_m_remotecontrol_power_control_mode'',''Disabled'') or not is_state(''select.solax_m_charger_use_mode'',''Self Use Mode'') }}'
+            sequence:
+            - *id001
+            - *id002
+            - *id003
+            - stop: Fremde Steuerung oder Marstek nicht pausiert
+        - variables:
+            previous: '{{ states(''number.solax_m_remotecontrol_active_power'')|float(0) }}'
+            headroom: '{{ states(''input_number.solax_netzladung_netzlimit'')|float(5000) + states(''sensor.solax_m_measured_power'')|float(0) - 300 }}'
+            cap: '{{ [states(''input_number.solax_netzladung_leistung'')|float(0), state_attr(''number.solax_m_remotecontrol_active_power'',''max'')|float(0),3000]|min }}'
+            wanted: '{{ (([0, ([cap, previous + headroom, previous + 100]|min)]|max) / 100)|round(0,''floor'')|int * 100 }}'
+        - condition: template
+          value_template: '{{ is_state(''input_boolean.solax_netzladung_freigabe'',''on'') and states(''sensor.solax_m_battery_capacity_2'')|float(100) < states(''input_number.solax_netzladung_ziel_soc'')|float(0) }}'
+        - action: number.set_value
+          target:
+            entity_id: number.solax_m_remotecontrol_import_limit
+          data:
+            value: '{{ states(''input_number.solax_netzladung_netzlimit'')|int }}'
+        - choose:
+          - conditions:
+            - condition: template
+              value_template: '{{ states(''number.solax_m_remotecontrol_active_power'')|int(-1) != wanted }}'
+            sequence:
+            - action: number.set_value
+              target:
+                entity_id: number.solax_m_remotecontrol_active_power
+              data:
+                value: '{{ wanted }}'
+        - condition: template
+          value_template: '{% set a = states(''input_datetime.solax_netzladung_beginn'') %}{% set b = states(''input_datetime.solax_netzladung_ende'') %}{% set t = now().strftime(''%H:%M:%S'') %}{{ a not in [''unknown'',''unavailable''] and b not in [''unknown'',''unavailable''] and a != b and ((a <= t < b) if a < b else (t >= a or t < b)) }}'
+        - condition: template
+          value_template: '{{ is_number(states(''sensor.solax_m_battery_capacity_2'')) and is_number(states(''sensor.solax_m_measured_power'')) and is_number(states(''number.solax_m_remotecontrol_active_power'')) and is_number(states(''number.solax_m_remotecontrol_duration'')) and is_number(states(''number.solax_m_remotecontrol_autorepeat_duration'')) and is_number(states(''number.solax_m_remotecontrol_import_limit'')) and is_number(states(''number.marstek_venus_modbus_ladeleistung_einstellen'')) and is_number(states(''number.marstek_venus_modbus_entladeleistung_einstellen'')) and is_number(states(''sensor.marstek_venus_modbus_ac_leistung'')) and 0 <= states(''sensor.solax_m_battery_capacity_2'')|float <= 100 }}'
+        - condition: template
+          value_template: '{{ states.sensor.solax_m_measured_power is defined and states.sensor.solax_m_battery_capacity_2 is defined and (as_timestamp(now()) - as_timestamp(states.sensor.solax_m_measured_power.last_reported,0)) < 90 and (as_timestamp(now()) - as_timestamp(states.sensor.solax_m_battery_capacity_2.last_reported,0)) < 600 }}'
+        - condition: template
+          value_template: '{{ is_state(''switch.marstek_pv_manager_regelung_aktiv'',''off'') and is_state(''switch.marstek_pv_manager_mindest_soc_nachtladung'',''off'') and is_state(''switch.marstek_pv_manager_notfall_netzladung'',''off'') and is_state(''input_boolean.marstek_10_soc_nachtladung'',''off'') and states(''number.marstek_venus_modbus_ladeleistung_einstellen'')|float(-1) == 0 and states(''number.marstek_venus_modbus_entladeleistung_einstellen'')|float(-1) == 0 and is_number(states(''sensor.marstek_venus_modbus_ac_leistung'')) and states(''sensor.marstek_venus_modbus_ac_leistung'')|float|abs <= 50 }}'
+        - condition: template
+          value_template: '{{ is_state(''input_boolean.solax_netzladung_freigabe'',''on'') and states(''sensor.solax_m_battery_capacity_2'')|float(100) < states(''input_number.solax_netzladung_ziel_soc'')|float(0) }}'
+        - action: button.press
+          target:
+            entity_id: button.solax_m_remotecontrol_trigger
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.solax_netzladung_status
+          data:
+            value: '{{ ''Pausiert – Netzlast zu hoch / Ladeleistung 0 W'' if wanted == 0 else ''Laden – Sollwert '' ~ wanted ~ '' W'' }}'
+      - conditions:
+        - condition: template
+          value_template: '{{ is_state(''input_boolean.solax_netzladung_freigabe'',''on'') and not is_state(''input_boolean.solax_netzladung_fehler'',''on'') and input_valid and fresh and window and 0 <= soc < start_soc < target_soc }}'
+        sequence:
+        - choose:
+          - conditions:
+            - condition: template
+              value_template: '{{ not (is_state(''select.solax_m_charger_use_mode'',''Self Use Mode'') and is_state(''select.solax_m_remotecontrol_power_control_mode'',''Disabled'') and states(''select.solax_m_remotecontrol_power_control'') in [''Disabled'',''Enabled No Discharge''] and states(''select.solax_m_remotecontrol_set_type'') in [''Set'',''Update''] and states(''switch.marstek_pv_manager_regelung_aktiv'') in [''on'',''off''] and states(''switch.marstek_pv_manager_mindest_soc_nachtladung'') in [''on'',''off''] and states(''switch.marstek_pv_manager_notfall_netzladung'') in [''on'',''off''] and states(''input_boolean.marstek_10_soc_nachtladung'') in [''on'',''off'']) }}'
+            sequence:
+            - action: input_text.set_value
+              target:
+                entity_id: input_text.solax_netzladung_status
+              data:
+                value: Blockiert – SolaX-Modus oder Marstek-Schalter prüfen
+            - stop: Andere Steuerung aktiv oder Quellen nicht verfügbar
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.solax_netzladung_sicherung
+          data:
+            value: '{{ {''v'':1,''a'':states(''number.solax_m_remotecontrol_active_power'')|float,''d'':states(''number.solax_m_remotecontrol_duration'')|float,''r'':states(''number.solax_m_remotecontrol_autorepeat_duration'')|float,''i'':states(''number.solax_m_remotecontrol_import_limit'')|float,''t'':states(''select.solax_m_remotecontrol_set_type''),''c'':states(''select.solax_m_remotecontrol_power_control''),''p'':is_state(''switch.marstek_pv_manager_regelung_aktiv'',''on''),''n'':is_state(''switch.marstek_pv_manager_mindest_soc_nachtladung'',''on''),''e'':is_state(''switch.marstek_pv_manager_notfall_netzladung'',''on'')} | to_json }}'
+        - action: input_boolean.turn_on
+          target:
+            entity_id: input_boolean.solax_netzladung_aktiv
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.solax_netzladung_status
+          data:
+            value: Vorbereitung – Marstek pausieren
+        - action: script.solax_netzladung_marstek_pause
+        - delay:
+            seconds: 4
+        - condition: template
+          value_template: '{{ is_state(''switch.marstek_pv_manager_regelung_aktiv'',''off'') and is_state(''switch.marstek_pv_manager_mindest_soc_nachtladung'',''off'') and is_state(''switch.marstek_pv_manager_notfall_netzladung'',''off'') and is_state(''input_boolean.marstek_10_soc_nachtladung'',''off'') and states(''number.marstek_venus_modbus_ladeleistung_einstellen'')|float(-1) == 0 and states(''number.marstek_venus_modbus_entladeleistung_einstellen'')|float(-1) == 0 and is_number(states(''sensor.marstek_venus_modbus_ac_leistung'')) and states(''sensor.marstek_venus_modbus_ac_leistung'')|float|abs <= 50 }}'
+        - condition: template
+          value_template: '{{ is_state(''input_boolean.solax_netzladung_freigabe'',''on'') }}'
+        - action: number.set_value
+          target:
+            entity_id: number.solax_m_remotecontrol_autorepeat_duration
+          data:
+            value: 15
+        - action: number.set_value
+          target:
+            entity_id: number.solax_m_remotecontrol_duration
+          data:
+            value: 20
+        - action: select.select_option
+          target:
+            entity_id: select.solax_m_remotecontrol_set_type
+          data:
+            option: Set
+        - action: number.set_value
+          target:
+            entity_id: number.solax_m_remotecontrol_active_power
+          data:
+            value: 0
+        - action: select.select_option
+          target:
+            entity_id: select.solax_m_remotecontrol_power_control
+          data:
+            option: Enabled Battery Control
+        - action: number.set_value
+          target:
+            entity_id: number.solax_m_remotecontrol_import_limit
+          data:
+            value: '{{ states(''input_number.solax_netzladung_netzlimit'')|int }}'
+        - condition: template
+          value_template: '{% set a = states(''input_datetime.solax_netzladung_beginn'') %}{% set b = states(''input_datetime.solax_netzladung_ende'') %}{% set t = now().strftime(''%H:%M:%S'') %}{{ a not in [''unknown'',''unavailable''] and b not in [''unknown'',''unavailable''] and a != b and ((a <= t < b) if a < b else (t >= a or t < b)) }}'
+        - condition: template
+          value_template: '{{ is_number(states(''sensor.solax_m_battery_capacity_2'')) and is_number(states(''sensor.solax_m_measured_power'')) and is_number(states(''number.solax_m_remotecontrol_active_power'')) and is_number(states(''number.solax_m_remotecontrol_duration'')) and is_number(states(''number.solax_m_remotecontrol_autorepeat_duration'')) and is_number(states(''number.solax_m_remotecontrol_import_limit'')) and is_number(states(''number.marstek_venus_modbus_ladeleistung_einstellen'')) and is_number(states(''number.marstek_venus_modbus_entladeleistung_einstellen'')) and is_number(states(''sensor.marstek_venus_modbus_ac_leistung'')) and 0 <= states(''sensor.solax_m_battery_capacity_2'')|float <= 100 }}'
+        - condition: template
+          value_template: '{{ states.sensor.solax_m_measured_power is defined and states.sensor.solax_m_battery_capacity_2 is defined and (as_timestamp(now()) - as_timestamp(states.sensor.solax_m_measured_power.last_reported,0)) < 90 and (as_timestamp(now()) - as_timestamp(states.sensor.solax_m_battery_capacity_2.last_reported,0)) < 600 }}'
+        - condition: template
+          value_template: '{{ is_state(''switch.marstek_pv_manager_regelung_aktiv'',''off'') and is_state(''switch.marstek_pv_manager_mindest_soc_nachtladung'',''off'') and is_state(''switch.marstek_pv_manager_notfall_netzladung'',''off'') and is_state(''input_boolean.marstek_10_soc_nachtladung'',''off'') and states(''number.marstek_venus_modbus_ladeleistung_einstellen'')|float(-1) == 0 and states(''number.marstek_venus_modbus_entladeleistung_einstellen'')|float(-1) == 0 and is_number(states(''sensor.marstek_venus_modbus_ac_leistung'')) and states(''sensor.marstek_venus_modbus_ac_leistung'')|float|abs <= 50 }}'
+        - condition: template
+          value_template: '{{ is_state(''input_boolean.solax_netzladung_freigabe'',''on'') and states(''sensor.solax_m_battery_capacity_2'')|float(100) < states(''input_number.solax_netzladung_ziel_soc'')|float(0) }}'
+        - action: button.press
+          target:
+            entity_id: button.solax_m_remotecontrol_trigger
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.solax_netzladung_status
+          data:
+            value: Vorbereitet – Leistungsrampe startet
+      default:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.solax_netzladung_status
+        data:
+          value: '{% if is_state(''input_boolean.solax_netzladung_fehler'',''on'') %}Störung – Freigabe AUS/EIN und Ursache prüfen{% elif not is_state(''input_boolean.solax_netzladung_freigabe'',''on'') %}Deaktiviert{% elif target_soc <= start_soc %}Konfiguration: Ziel muss über Start liegen{% elif not input_valid or not fresh %}Warten – Messwerte fehlen oder sind veraltet{% elif not window %}Warten – außerhalb des Zeitfensters{% else %}Warten – SoC nicht unter Startgrenze{% endif %}'
+automation:
+- id: solax_netzladung_initialisierung_v1
+  alias: SolaX Netzladung – Initialisierung
+  triggers:
+  - trigger: homeassistant
+    event: start
+  actions:
+  - delay:
+      seconds: 30
+  - choose:
+    - conditions:
+      - condition: template
+        value_template: '{{ not is_state(''input_boolean.solax_netzladung_eingerichtet'',''on'') }}'
+      sequence:
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.solax_netzladung_start_soc
+        data:
+          value: 8
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.solax_netzladung_ziel_soc
+        data:
+          value: 10
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.solax_netzladung_leistung
+        data:
+          value: 3000
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.solax_netzladung_netzlimit
+        data:
+          value: 5000
+      - action: input_datetime.set_datetime
+        target:
+          entity_id: input_datetime.solax_netzladung_beginn
+        data:
+          time: 05:00:00
+      - action: input_datetime.set_datetime
+        target:
+          entity_id: input_datetime.solax_netzladung_ende
+        data:
+          time: 07:00:00
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.solax_netzladung_sicherung
+        data:
+          value: '{}'
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.solax_netzladung_aktiv
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.solax_netzladung_fehler
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.solax_netzladung_eingerichtet
+  - choose:
+    - conditions:
+      - condition: template
+        value_template: '{{ (states(''input_text.solax_netzladung_sicherung'')|from_json({})).get(''v'') == 1 }}'
+      sequence:
+      - action: script.solax_netzladung_beenden
+  mode: single
+- id: solax_netzladung_takt_v1
+  alias: SolaX Netzladung – Takt und Bedienung
+  triggers:
+  - trigger: time_pattern
+    seconds: /5
+  - trigger: state
+    entity_id:
+    - input_boolean.solax_netzladung_freigabe
+    - input_number.solax_netzladung_start_soc
+    - input_number.solax_netzladung_ziel_soc
+    - input_number.solax_netzladung_leistung
+    - input_number.solax_netzladung_netzlimit
+    - input_datetime.solax_netzladung_beginn
+    - input_datetime.solax_netzladung_ende
+  conditions:
+  - condition: state
+    entity_id: input_boolean.solax_netzladung_eingerichtet
+    state: 'on'
+  actions:
+  - choose:
+    - conditions:
+      - condition: template
+        value_template: '{{ trigger.platform == ''state'' and trigger.entity_id == ''input_boolean.solax_netzladung_freigabe'' and trigger.to_state.state == ''off'' }}'
+      sequence:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.solax_netzladung_fehler
+  - action: script.solax_netzladung_regelzyklus
+  mode: single
+  max_exceeded: silent
