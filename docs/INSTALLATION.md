@@ -1,13 +1,13 @@
 # SolaX Netzladung – Blue Glass
 
-Version 1.0.1, 30.11.2026. Anlauf mit 300 W am Nutzergerät rückgemeldet:
+Version 1.0.2, 04.12.2026. Anlauf mit 300 W am Nutzergerät rückgemeldet:
 328 W Batterieladung, Modbus Power Control „Enabled Power Control“, Restlaufzeit 13 s.
 Start, manuelles Stoppen, Absenken des Ziel-SoC auf den Ist-SoC, Fensterende und Wiederfreigabe von Marstek wurden am 30.11.2026 durch den Nutzer bestätigt. Höhere Leistung und Lastregelung sind noch live zu prüfen.
 Weder dein GitHub-Repository noch Home Assistant wurden verändert.
 
 ## Verhalten
 
-- Freigabe zunächst AUS, auch nach jedem HA-Neustart. Bereits reservierte Steuerungen
+- Freigabe nach jedem HA-Neustart EIN (`initial: true`), auch wenn sie zuvor manuell ausgeschaltet war. Laden beginnt nur, wenn Zeitfenster, SoC und alle übrigen Bedingungen passen. Bereits reservierte Steuerungen
   werden nach einem Neustart anhand der gespeicherten Sicherung beendet und wiederhergestellt.
 - Standard beim ersten Start: 05:00–07:00, Start **streng unter 8 %**, Ziel **ab 10 %**,
   maximal **3000 W**. Einstellungen bleiben nach Neustarts gespeichert.
@@ -79,7 +79,7 @@ die bestehende Marstek-Integration wird über ihre eigenen Schalter bedient.
 4. Die alten **Billig Netzladen EIN/AUS**-Automationen für die Inbetriebnahme deaktivieren.
    Alte separate Marstek-Gesamt-/Nachtlade-YAMLs dürfen nicht zusätzlich zum PV Manager laufen.
 5. HA-Konfiguration prüfen und Home Assistant neu starten. Nach ca. 30 s werden beim ersten
-   Start die Standardwerte gesetzt. Die Freigabe bleibt AUS.
+   Start die Standardwerte gesetzt. Die Freigabe startet EIN.
 6. `www/solax-grid-charge-card-v1.js` nach `/config/www/solax-grid-charge-card-v1.js` kopieren.
 7. Unter **Einstellungen → Dashboards → Ressourcen** ein JavaScript-Modul hinzufügen:
 
@@ -139,7 +139,7 @@ zu einem Abbruch führen. Nicht ohne Prüfung der Datenaktualisierung lockern.
 6. Erst nach funktionierendem Start/Stopp Leistung erhöhen. Mit zusätzlicher Haus-/Tesla-Last
    prüfen, ob der Lade-Sollwert sinkt. Nicht zusätzlich dieselbe EV-Leistung subtrahieren.
 7. HA-Neustart und Kommunikationsunterbrechung nur in einem geeigneten Testzustand prüfen:
-   Freigabe startet AUS, Wiederherstellung wird versucht. Bei Modbus-Ausfall kann kein
+   Freigabe startet EIN, Wiederherstellung wird versucht; anschließend kann bei passenden Bedingungen erneut geladen werden. Bei Modbus-Ausfall kann kein
    erfolgreicher physischer Stop belegt werden; Gerätezustand prüfen.
 8. Danach wieder **8 / 10 %, 05:00 / 07:00, max. 3000 W** einstellen.
 

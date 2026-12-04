@@ -1,3 +1,5 @@
+> **1.0.2 (04.12.2026):** „Netzladung freigeben“ startet nach jedem HA-Neustart auf **EIN**, auch wenn der Schalter zuvor ausgeschaltet war. Zeitfenster, SoC-Grenzen, Leistungsgrenze und alle Sperren bleiben wirksam. Für die Installation nur `initial: false` bei `solax_netzladung_freigabe` auf `initial: true` ändern; vorhandene Einstellungen bleiben erhalten.
+
 # SolaX Netzladung · Blue Glass
 
 Home-Assistant-Package für eine zeit- und SoC-gesteuerte Netzladung des SolaX-Speichers,

@@ -1,11 +1,11 @@
-# Version 1.0.1: Ladung mit 15 s rollendem Autorepeat statt 0 s.
+# Version 1.0.2: Netzladung-Freigabe nach HA-Neustart standardmäßig EIN.
 # HA-Package. Nur remotecontrol_* wird am SolaX geschrieben.
 # Nicht in den YAML-Editor einer einzelnen Automation kopieren.
 input_boolean:
   solax_netzladung_freigabe:
     name: Netzladung freigeben
     icon: mdi:transmission-tower-import
-    initial: false
+    initial: true
   solax_netzladung_aktiv:
     name: SolaX Netzladung – Steuerung reserviert
     icon: mdi:lock

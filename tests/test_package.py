@@ -144,7 +144,7 @@ class PackageTests(unittest.TestCase):
             elif isinstance(x,list):
                 for v in x: visit(v)
         visit(PACKAGE); visit(GUARDED)
-    def test_defaults_and_disabled_on_restart(self):
+    def test_defaults_and_enabled_on_restart(self):
         s=Simulation(); s.values['input_boolean.solax_netzladung_eingerichtet']='off'
         s.execute(PACKAGE['automation'][0]['actions'])
         self.assertEqual(s.values['input_number.solax_netzladung_start_soc'],'8')
@@ -152,7 +152,7 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(s.values['input_datetime.solax_netzladung_beginn'],'05:00:00')
         self.assertEqual(s.values['input_datetime.solax_netzladung_ende'],'07:00:00')
         self.assertEqual(s.values['input_number.solax_netzladung_leistung'],'3000')
-        self.assertIs(PACKAGE['input_boolean']['solax_netzladung_freigabe']['initial'],False)
+        self.assertIs(PACKAGE['input_boolean']['solax_netzladung_freigabe']['initial'],True)
         self.assertNotIn('initial',PACKAGE['input_number']['solax_netzladung_ziel_soc'])
     def test_start_strictly_under_8(self):
         s=Simulation(); s.values['sensor.solax_m_battery_capacity_2']='8';s.cycle()
